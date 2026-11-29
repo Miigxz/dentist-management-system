@@ -3,24 +3,38 @@ import express from "express";
 import rateLimiter from "./middleware/rateLimiter.js";
 import cors from "cors";
 import path from "path";
+import dashboardRouter from "./routes/dashboard.js";
+import authRouter from "./routes/auth.js";
+import patientsRouter from "./routes/patients.js";
+import appointmentsRouter from "./routes/appointments.js";
+import filesRouter from "./routes/files.js";
 
 const app = express();
 const port = process.env.PORT || 5001;
 const __dirname = path.resolve();
+const configuredOrigins = (process.env.WEB_ORIGIN ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const allowedOrigins = [
+  ...new Set([
+    "http://localhost:5173",
+    ...configuredOrigins,
+  ]),
+];
 
 //middleware -----------------------
-if (process.env.NODE_ENV !== "production") {
-  app.use(
-    cors({
-      origin: "http://localhost:5173",
-    }),
-  );
-}
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 app.use(rateLimiter);
 // ---------------------------------
 
 // Routes --------------------------
+app.use("/api/dashboard", dashboardRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/patients", patientsRouter);
+app.use("/api/appointments", appointmentsRouter);
+app.use("/api/files", filesRouter);
 // ---------------------------------
 
 if (process.env.NODE_ENV === "production") {

@@ -1,25 +1,32 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "react-hot-toast";
 import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
   Eye,
+  FileText,
   Plus,
+  Trash2,
+  Upload,
   UsersRound,
   X,
 } from "lucide-react";
 import {
   createPatient,
+  deletePatientFile,
   getPatient,
+  getPatientFiles,
   getPatients,
   uploadPatientFile,
   type NewPatient,
   type Patient,
   type PatientDetails,
+  type PatientFile,
 } from "../services/patients";
 
 const pageSize = 10;
+const patientFilesPageSize = 5;
 const currency = new Intl.NumberFormat("en-PH", {
   style: "currency",
   currency: "PHP",
@@ -57,6 +64,15 @@ const Patients = () => {
   );
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
+  const [patientTab, setPatientTab] = useState<"record" | "files">("record");
+  const [patientFilesList, setPatientFilesList] = useState<PatientFile[]>([]);
+  const [patientFilesPage, setPatientFilesPage] = useState(1);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [filesError, setFilesError] = useState("");
+  const [filesRefreshKey, setFilesRefreshKey] = useState(0);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
+  const filePickerRef = useRef<HTMLInputElement>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [savingPatient, setSavingPatient] = useState(false);
   const [addError, setAddError] = useState("");
@@ -67,6 +83,18 @@ const Patients = () => {
   });
   const [patientFiles, setPatientFiles] = useState<File[]>([]);
   const [savedPatientId, setSavedPatientId] = useState<string | null>(null);
+  const patientFilesPageCount = Math.max(
+    1,
+    Math.ceil(patientFilesList.length / patientFilesPageSize),
+  );
+  const currentPatientFilesPage = Math.min(
+    patientFilesPage,
+    patientFilesPageCount,
+  );
+  const visiblePatientFiles = patientFilesList.slice(
+    (currentPatientFilesPage - 1) * patientFilesPageSize,
+    currentPatientFilesPage * patientFilesPageSize,
+  );
 
   useEffect(() => {
     let active = true;
@@ -135,6 +163,10 @@ const Patients = () => {
 
   const openPatient = async (patient: Patient) => {
     setSelectedPatient(null);
+    setPatientTab("record");
+    setPatientFilesList([]);
+    setPatientFilesPage(1);
+    setFilesError("");
     setDetailsLoading(true);
     setDetailsError("");
     try {
@@ -147,6 +179,61 @@ const Patients = () => {
       );
     } finally {
       setDetailsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedPatient || patientTab !== "files") return;
+    let active = true;
+    setFilesLoading(true);
+    setFilesError("");
+    getPatientFiles(selectedPatient.id)
+      .then((files) => {
+        if (active) setPatientFilesList(files);
+      })
+      .catch((loadError: unknown) => {
+        if (active) setFilesError(loadError instanceof Error ? loadError.message : "Could not load patient files.");
+      })
+      .finally(() => {
+        if (active) setFilesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedPatient, patientTab, filesRefreshKey]);
+
+  const addFilesToPatient = async (files: FileList | null) => {
+    if (!selectedPatient || !files?.length) return;
+    setUploadingFiles(true);
+    setFilesError("");
+    try {
+      for (const file of Array.from(files)) {
+        await uploadPatientFile(selectedPatient.id, file);
+      }
+      toast.success("Files uploaded successfully.");
+      setPatientFilesPage(1);
+      setFilesRefreshKey((current) => current + 1);
+    } catch (uploadError) {
+      setFilesError(uploadError instanceof Error ? uploadError.message : "Could not upload patient files.");
+      setFilesRefreshKey((current) => current + 1);
+    } finally {
+      setUploadingFiles(false);
+      if (filePickerRef.current) filePickerRef.current.value = "";
+    }
+  };
+
+  const removePatientFile = async (file: PatientFile) => {
+    if (!window.confirm(`Delete ${file.file_name}? This cannot be undone.`)) return;
+    setDeletingFileId(file.id);
+    setFilesError("");
+    try {
+      await deletePatientFile(file.id);
+      setPatientFilesList((current) => current.filter((item) => item.id !== file.id));
+      toast.success("File deleted.");
+    } catch (deleteError) {
+      setFilesError(deleteError instanceof Error ? deleteError.message : "Could not delete this file.");
+    } finally {
+      setDeletingFileId(null);
     }
   };
 
@@ -615,7 +702,29 @@ const Patients = () => {
               </div>
             )}
             {selectedPatient && (
-              <div className="mt-6 space-y-6">
+              <>
+                <div role="tablist" aria-label="Patient details" className="tabs tabs-bordered mt-5">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={patientTab === "record"}
+                    className={`tab ${patientTab === "record" ? "tab-active" : ""}`}
+                    onClick={() => setPatientTab("record")}
+                  >
+                    Record
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={patientTab === "files"}
+                    className={`tab ${patientTab === "files" ? "tab-active" : ""}`}
+                    onClick={() => setPatientTab("files")}
+                  >
+                    Files
+                  </button>
+                </div>
+                {patientTab === "record" ? (
+              <div className="mt-5 space-y-6">
                 <section>
                   <h4 className="mb-3 font-semibold">Personal information</h4>
                   <dl className="grid gap-3 rounded-lg bg-base-200/60 p-4 sm:grid-cols-2">
@@ -779,6 +888,129 @@ const Patients = () => {
                   )}
                 </section>
               </div>
+                ) : (
+                  <section role="tabpanel" className="mt-5 space-y-3">
+                    <div className="flex justify-end">
+                      <input
+                        ref={filePickerRef}
+                        type="file"
+                        multiple
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                        className="hidden"
+                        aria-label="Choose patient files"
+                        onChange={(event) => void addFilesToPatient(event.target.files)}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={uploadingFiles}
+                        onClick={() => filePickerRef.current?.click()}
+                      >
+                        {uploadingFiles ? (
+                          <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                        ) : (
+                          <Upload size={16} aria-hidden="true" />
+                        )}
+                        {uploadingFiles ? "Uploading…" : "Add files"}
+                      </button>
+                    </div>
+                    {filesLoading && (
+                      <div className="space-y-3 py-4" aria-label="Loading files">
+                        <div className="skeleton h-16 w-full" />
+                        <div className="skeleton h-16 w-full" />
+                      </div>
+                    )}
+                    {filesError && (
+                      <div role="alert" className="alert alert-error">
+                        <AlertCircle size={18} />
+                        <span>{filesError}</span>
+                      </div>
+                    )}
+                    {!filesLoading && !filesError && patientFilesList.length === 0 && (
+                      <p className="rounded-lg bg-base-200/60 p-4 text-sm text-base-content/60">
+                        No files uploaded for this patient.
+                      </p>
+                    )}
+                    {visiblePatientFiles.map((file) => (
+                      <article
+                        key={file.id}
+                        className="flex items-center gap-3 rounded-lg border border-base-300 p-4"
+                      >
+                        <FileText size={20} className="shrink-0 text-base-content/55" aria-hidden="true" />
+                        <div className="min-w-0 flex-1">
+                          <a
+                            href={file.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block truncate font-medium text-blue-600 underline hover:text-blue-800"
+                          >
+                            {file.file_name}
+                          </a>
+                          <p className="mt-1 text-xs text-base-content/60">
+                            Uploaded {displayDate(file.created_at)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm btn-square text-error"
+                          aria-label={`Delete ${file.file_name}`}
+                          title="Delete file"
+                          disabled={deletingFileId !== null || uploadingFiles}
+                          onClick={() => void removePatientFile(file)}
+                        >
+                          {deletingFileId === file.id ? (
+                            <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                          ) : (
+                            <Trash2 size={17} aria-hidden="true" />
+                          )}
+                        </button>
+                      </article>
+                    ))}
+                    {!filesLoading &&
+                      !filesError &&
+                      patientFilesList.length > patientFilesPageSize && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-3">
+                          <p className="text-sm text-base-content/60">
+                            Showing {(currentPatientFilesPage - 1) * patientFilesPageSize + 1}
+                            –{Math.min(currentPatientFilesPage * patientFilesPageSize, patientFilesList.length)}
+                            {" "}of {patientFilesList.length} files
+                          </p>
+                          <div className="join">
+                            <button
+                              type="button"
+                              className="btn btn-sm join-item"
+                              aria-label="Previous files page"
+                              disabled={currentPatientFilesPage <= 1}
+                              onClick={() =>
+                                setPatientFilesPage((current) =>
+                                  Math.max(1, Math.min(current, patientFilesPageCount) - 1),
+                                )
+                              }
+                            >
+                              <ChevronLeft size={17} /> Previous
+                            </button>
+                            <span className="btn btn-sm join-item pointer-events-none">
+                              Page {currentPatientFilesPage} of {patientFilesPageCount}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-sm join-item"
+                              aria-label="Next files page"
+                              disabled={currentPatientFilesPage >= patientFilesPageCount}
+                              onClick={() =>
+                                setPatientFilesPage((current) =>
+                                  Math.min(patientFilesPageCount, Math.min(current, patientFilesPageCount) + 1),
+                                )
+                              }
+                            >
+                              Next <ChevronRight size={17} />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                  </section>
+                )}
+              </>
             )}
           </div>
           <form method="dialog" className="modal-backdrop">

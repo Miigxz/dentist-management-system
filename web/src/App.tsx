@@ -5,6 +5,7 @@ import Login from "./pages/Login";
 import Admin from "./pages/Admin";
 import Patients from "./pages/Patients";
 import Appointments from "./pages/Appointments";
+import PublicAppointment from "./pages/PublicAppointment";
 import { Navigate, Route, Routes } from "react-router";
 import { useAuth } from "./context/AuthContext";
 
@@ -20,6 +21,7 @@ const App = () => {
     return (
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/create-appointment" element={<PublicAppointment />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );
@@ -37,6 +39,7 @@ const App = () => {
             <Route path="/admin" element={<Admin />} />
             <Route path="/patients" element={<Patients />} />
             <Route path="/appointments" element={<Appointments />} />
+            <Route path="/create-appointment" element={<PublicAppointment />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>

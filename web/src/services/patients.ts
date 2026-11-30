@@ -43,6 +43,15 @@ export type PatientDetails = Omit<Patient, "last_visit" | "balance"> & {
   appointments: PatientAppointment[];
 };
 
+export type PatientFile = {
+  id: string;
+  file_name: string;
+  content_type: string | null;
+  size_bytes: number;
+  created_at: string;
+  url: string;
+};
+
 type PatientPage = {
   patients: Patient[];
   total: number;
@@ -78,6 +87,28 @@ export async function getPatient(id: string): Promise<PatientDetails> {
     throw new Error("Could not reach the API. Check that the API server is running.");
   }
   return readResult<PatientDetails>(response);
+}
+
+export async function getPatientFiles(patientId: string): Promise<PatientFile[]> {
+  let response: Response;
+  try {
+    response = await authenticatedFetch(`/files?patientId=${encodeURIComponent(patientId)}`);
+  } catch {
+    throw new Error("Could not reach the API. Check that the API server is running.");
+  }
+  return readResult<PatientFile[]>(response);
+}
+
+export async function deletePatientFile(fileId: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await authenticatedFetch(`/files/${encodeURIComponent(fileId)}`, {
+      method: "DELETE",
+    });
+  } catch {
+    throw new Error("Could not reach the API. Check that the API server is running.");
+  }
+  await readResult<{ id: string }>(response);
 }
 
 export type NewPatient = {

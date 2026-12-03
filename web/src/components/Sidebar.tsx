@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { CalendarDays, LayoutDashboard, Menu, ShieldCheck, Users, X } from "lucide-react";
+import { BriefcaseMedical, CalendarDays, LayoutDashboard, Menu, ShieldCheck, Users, X } from "lucide-react";
 import { NavLink } from "react-router";
 
 const links = [
   { label: "Dashboard", to: "/", icon: LayoutDashboard, end: true },
   { label: "Patients", to: "/patients", icon: Users, end: false },
+  { label: "Services", to: "/services", icon: BriefcaseMedical, end: false },
   { label: "Appointments", to: "/appointments", icon: CalendarDays, end: false },
   { label: "Admin", to: "/admin", icon: ShieldCheck, end: false },
 ];

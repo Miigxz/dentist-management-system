@@ -8,6 +8,7 @@ import authRouter from "./routes/auth.js";
 import patientsRouter from "./routes/patients.js";
 import appointmentsRouter from "./routes/appointments.js";
 import filesRouter from "./routes/files.js";
+import servicesRouter from "./routes/services.js";
 
 const app = express();
 const port = process.env.PORT || 5001;
@@ -35,6 +36,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/patients", patientsRouter);
 app.use("/api/appointments", appointmentsRouter);
 app.use("/api/files", filesRouter);
+app.use("/api/services", servicesRouter);
 // ---------------------------------
 
 if (process.env.NODE_ENV === "production") {
